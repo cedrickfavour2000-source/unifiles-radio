@@ -1,5 +1,5 @@
 // UniFiles Radio: Apple-Music-style song radio (YouTube Music) + live internet radio (Radio Browser).
-// UniFiles media plugin API v3. HTTP, URL validation, downloads and playback stay native.
+// UniFiles provider API v2 (same as the released YouTube Music plugin v3.0.0). HTTP, URL validation, downloads and playback stay native.
 // Song radio parsing/playback is adapted from monokaijs/unifiles-youtube-music (MIT).
 
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
@@ -10,16 +10,10 @@ const RB_HOSTS = ["de1.api.radio-browser.info", "fi1.api.radio-browser.info", "a
 const PAGE = 60;
 
 // Must mirror playbackHosts in plugin.json. Stations on other hosts are hidden so nothing fails to play.
-export const STREAM_HOSTS = [
-  "*.zeno.fm", "*.surfernetwork.com", "*.radiohost.de", "*.zenolive.com", "*.zenomedia.com", "*.streamguys1.com", "*.streamtheworld.com",
-  "*.mixlr.com", "*.radio.co", "*.radioking.com", "*.somafm.com", "*.181fm.com", "*.akamaized.net",
-  "*.bbcmedia.co.uk", "*.infomaniak.ch", "*.radiojar.com", "*.laut.fm", "*.radioca.st", "*.sharp-stream.com",
-  "*.asurahosting.com", "*.fastcast4u.com", "*.webgateready.com", "*.imediaport.com", "*.rcast.net",
-  "*.musicradio.com", "*.torontocast.com", "*.securenetsystems.net", "*.cdnstream1.com", "*.radiostreamlive.com",
-  "*.rautemusik.fm", "*.mdstrm.com", "*.streamingmedia.it", "*.dlf.de", "*.ilovemusic.de", "*.listen2myradio.com",
-  "*.shoutcastmedia.net", "*.revma.ihrhls.com", "*.ihrhls.com", "*.audioboom.com", "*.radionetz.de", "*.reyfm.de",
+const STREAM_HOSTS = [
+  "*.zeno.fm", "*.zenolive.com", "*.surfernetwork.com", "*.streamguys1.com", "*.streamtheworld.com", "*.mixlr.com", "*.radio.co", "*.radioking.com", "*.akamaized.net", "*.bbcmedia.co.uk", "*.radiohost.de", "*.somafm.com", "*.webgateready.com", "*.imediaport.com", "*.asurahosting.com", "*.fastcast4u.com", "*.infomaniak.ch", "*.radiojar.com", "*.laut.fm", "*.181fm.com",
 ];
-export const ART_HOSTS = ["*.ytimg.com", "yt3.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com"];
+const ART_HOSTS = ["*.ytimg.com", "yt3.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com"];
 
 function hostAllowed(url, patterns) {
   // QuickJS has no URL global, so parse the host by hand.
@@ -61,7 +55,7 @@ function ytTrack(row, source) {
     const by = text(r.longBylineText ?? r.shortBylineText);
     const artist = by?.split("•")[0].trim() || null;
     return { id, reference: { sourceInstanceId: source, itemId: id }, title: text(r.title) ?? "Unknown", kind: "track",
-      subtitle: artist, artist, album: null, artwork: thumb(r), artworkAspect: "square",
+      subtitle: artist, artwork: thumb(r),
       durationMs: clock(text(r.lengthText)), playable: true, resumePositionMs: 0 };
   }
   const r = row.musicResponsiveListItemRenderer;
@@ -73,7 +67,7 @@ function ytTrack(row, source) {
   const parts = line.split("•").map(s => s.trim()).filter(p => p && !/^(Song|Video)$/.test(p) && !/ (views|plays)$/.test(p));
   const artist = parts[0]?.replace(/ - Topic$/, "") ?? null;
   return { id, reference: { sourceInstanceId: source, itemId: id }, title: text(first) ?? "Unknown", kind: "track",
-    subtitle: artist, artist, album: null, artwork: thumb(r), artworkAspect: "square",
+    subtitle: artist, artwork: thumb(r),
     durationMs: clock(parts.find(p => /^\d+(?::\d+)+$/.test(p))), playable: true, resumePositionMs: 0 };
 }
 function collectYt(v, source, out) {
@@ -109,7 +103,7 @@ async function searchSongs(source, query) {
   collectYt(data, source, tracks);
   return tracks.slice(0, 15).map(t => ({ ...t, id: `radio:${t.reference.itemId}`, kind: "collection", playable: false,
     reference: { sourceInstanceId: source, itemId: `radio:${t.reference.itemId}` },
-    title: `${t.title} Radio`, subtitle: t.artist ? `Station · based on ${t.artist}` : "Station", durationMs: null }));
+    title: `${t.title} Radio`, subtitle: t.subtitle ? `Station · based on ${t.subtitle}` : "Station", durationMs: null }));
 }
 async function resolveTrack(vid) {
   const data = await host.http.json({ url: "https://www.youtube.com/youtubei/v1/player", method: "POST",
@@ -126,9 +120,7 @@ export function parsePlayback({ data }) {
   const f = audio[0];
   if (!f) fail("unsupported", "YouTube did not provide a direct audio stream");
   const secs = data.videoDetails?.lengthSeconds;
-  const exp = Number(/[?&]expire=(\d+)/.exec(f.url)?.[1]);
-  return { url: f.url, mimeType: "audio/mp4", durationMs: /^\d+$/.test(secs ?? "") ? Number(secs) * 1000 : null,
-    canDownload: true, expiresAt: Number.isSafeInteger(exp) && exp > 0 ? exp * 1000 : null };
+  return { url: f.url, mimeType: "audio/mp4", durationMs: /^\d+$/.test(secs ?? "") ? Number(secs) * 1000 : null, canDownload: true };
 }
 
 // ---------- Radio Browser (live stations) ----------
@@ -142,7 +134,7 @@ async function rb(path) {
   }
   fail("connection_failed", `Radio directory unreachable${last?.message ? `: ${last.message}` : ""}`);
 }
-export function stationItem(s, source) {
+function stationItem(s, source) {
   if (!s || !isUuid(s.stationuuid ?? "") || !streamUrl(s.url_resolved || s.url)) return null;
   const fav = typeof s.favicon === "string" && s.favicon.startsWith("https://") && hostAllowed(s.favicon, ART_HOSTS) ? s.favicon : null;
   const where = [s.state, s.country].filter(Boolean).join(", ");
@@ -150,9 +142,9 @@ export function stationItem(s, source) {
   const name = (s.name ?? "").trim() || "Radio station";
   return { id: `st:${s.stationuuid}`, reference: { sourceInstanceId: source, itemId: `st:${s.stationuuid}` },
     title: name, kind: "track", subtitle: ["Live", where || null, tags || null].filter(Boolean).join(" · "),
-    artist: name, album: null, artwork: fav, artworkAspect: "square", durationMs: null, playable: true, resumePositionMs: 0 };
+    artwork: fav, durationMs: null, playable: true, resumePositionMs: 0 };
 }
-export function stationPage(list, source, parent, offset, rawCount) {
+function stationPage(list, source, parent, offset, rawCount) {
   const seen = new Set(); const items = [];
   for (const s of Array.isArray(list) ? list : []) {
     const it = stationItem(s, source);
@@ -241,7 +233,7 @@ export async function resolve({ itemId, options = {} }) {
     rb(`url/${id}`).catch(() => {}); // counts a listen in the open directory, as its rules ask
     const codec = (s.codec ?? "").toUpperCase();
     const mimeType = s.hls || /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : codec.includes("AAC") ? "audio/aac" : codec.includes("OGG") ? "audio/ogg" : "audio/mpeg";
-    return { url, mimeType, durationMs: null, canDownload: false, expiresAt: null };
+    return { url, mimeType, durationMs: null, canDownload: false };
   }
   if (!isVideoId(itemId)) fail("invalid_path", "Unknown item");
   return resolveTrack(itemId);
