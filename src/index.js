@@ -11,7 +11,7 @@ const PAGE = 60;
 
 // Must mirror playbackHosts in plugin.json. Stations on other hosts are hidden so nothing fails to play.
 const STREAM_HOSTS = [
-  "*.ihrhls.com", "*.streamtheworld.com", "*.181fm.com", "*.powerhitz.com", "*.somafm.com", "*.streamguys1.com", "*.kcrw.com", "*.ntslive.net", "*.radiomast.io", "*.radioparadise.com", "*.amperwave.net", "*.classichits109.com", "*.fastcast4u.com", "*.zeno.fm", "*.surfernetwork.com", "*.radio.co", "*.radioking.com", "*.akamaized.net", "*.bbcmedia.co.uk", "*.laut.fm", "*.radiojar.com", "*.infomaniak.ch",
+  "*.ihrhls.com", "*.streamtheworld.com", "*.181fm.com", "*.powerhitz.com", "*.somafm.com", "*.streamguys1.com", "*.kcrw.com", "*.ntslive.net", "*.radiomast.io", "*.radioparadise.com", "*.amperwave.net", "*.classichits109.com", "*.fastcast4u.com",
 ];
 const ART_HOSTS = ["*.ytimg.com", "yt3.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com"];
 
@@ -252,8 +252,11 @@ function curatedItem(source, [key, name, sub]) {
 
 // ---------- Browse tree ----------
 const GENRES = [["top 40", "Top 40"], ["hip hop", "Hip-Hop"], ["rnb", "R&B"], ["pop", "Pop"], ["country", "Country"], ["dance", "Dance"], ["house", "House"], ["chillout", "Chill"], ["lofi", "Lo-fi"], ["indie", "Indie"], ["alternative", "Alternative"], ["rock", "Rock"], ["80s", "80s"], ["90s", "90s"], ["jazz", "Jazz"]];
-const SEEDS = [["Burna Boy Last Last", "Afrobeats"], ["Asake Lonely At The Top", "Street-pop"], ["Rema Calm Down", "Afropop"],
-  ["Moses Bliss Too Faithful", "Gospel"], ["Tems Free Mind", "Alté & R&B"], ["Davido Unavailable", "Afrobeats"]];
+const SEEDS = [
+  ["CmThpha4Hoo", "Last Last", "Burna Boy", "Afrobeats"], ["T4G5uTd72EM", "Lonely At The Top", "Asake", "Street-pop"],
+  ["DKrelwjugQA", "Calm Down", "Rema", "Afropop"], ["x-7vaXjJgOI", "Too Faithful", "Moses Bliss", "Gospel"],
+  ["tQiNQL-FEgU", "Free Mind", "Tems", "Alté & R&B"], ["4UFiBRHtxyQ", "Unavailable", "Davido", "Afrobeats"],
+];
 const folder = (source, id, title, subtitle = null) => ({ id, reference: { sourceInstanceId: source, itemId: id }, title, kind: "collection",
   subtitle, artwork: null, durationMs: null, playable: false, resumePositionMs: 0 });
 
@@ -264,12 +267,13 @@ function parseCursor(cursor, parent) {
   return c;
 }
 
-async function home(source) {
+// Home is fully static: no network calls until the user opens something.
+function home(source) {
   const items = []; const sections = [];
   const add = (title, list) => { if (list.length) { items.push(...list); sections.push({ title, itemIds: list.map(i => i.id) }); } };
-  // Song radio seeds resolve to a real top song, so each station has a true starting track.
-  const found = await Promise.all(SEEDS.map(([query]) => searchSongs(source, query).then(r => r[0] ?? null).catch(() => null)));
-  add("Song radio", found.map((s, i) => s && { ...s, subtitle: `Station · ${SEEDS[i][1]}` }).filter(Boolean));
+  add("Song radio", SEEDS.map(([vid, title, artist, genre]) => ({ id: `radio:${vid}`, reference: { sourceInstanceId: source, itemId: `radio:${vid}` },
+    title: `${title} Radio`, kind: "collection", subtitle: `Station · ${artist} · ${genre}`, artwork: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+    durationMs: null, playable: false, resumePositionMs: 0 })));
   const seen = new Set();
   for (const [row, list] of CURATED) add(row, list.filter(s => !seen.has(s[3]) && seen.add(s[3])).map(s => curatedItem(source, s)));
   add("More stations", [folder(source, "top", "Top worldwide", "Most loved stations"), ...GENRES.map(([t, n]) => folder(source, `tag:${t}`, n, "Live stations"))]);
@@ -304,7 +308,6 @@ export async function resolve({ itemId, options = {} }) {
     const s = Array.isArray(list) ? list[0] : null;
     const url = streamUrl(s?.url_resolved || s?.url);
     if (!url) fail("unsupported", "This station's stream isn't available");
-    rb(`url/${id}`).catch(() => {}); // counts a listen in the open directory, as its rules ask
     const codec = (s.codec ?? "").toUpperCase();
     const mimeType = s.hls || /\.m3u8(\?|$)/i.test(url) ? "application/vnd.apple.mpegurl" : codec.includes("AAC") ? "audio/aac" : codec.includes("OGG") ? "audio/ogg" : "audio/mpeg";
     return { url, mimeType, durationMs: null, canDownload: false };

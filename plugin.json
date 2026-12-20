@@ -1,7 +1,7 @@
 {
   "id": "radio",
   "name": "Radio",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "apiVersion": 2,
   "capabilities": [
     "http"
@@ -28,16 +28,7 @@
     "*.radioparadise.com",
     "*.amperwave.net",
     "*.classichits109.com",
-    "*.fastcast4u.com",
-    "*.zeno.fm",
-    "*.surfernetwork.com",
-    "*.radio.co",
-    "*.radioking.com",
-    "*.akamaized.net",
-    "*.bbcmedia.co.uk",
-    "*.laut.fm",
-    "*.radiojar.com",
-    "*.infomaniak.ch"
+    "*.fastcast4u.com"
   ],
   "mediaCapabilities": {
     "audio": true,
