@@ -11,7 +11,7 @@ const PAGE = 60;
 
 // Must mirror playbackHosts in plugin.json. Stations on other hosts are hidden so nothing fails to play.
 const STREAM_HOSTS = [
-  "*.zeno.fm", "*.zenolive.com", "*.surfernetwork.com", "*.streamguys1.com", "*.streamtheworld.com", "*.mixlr.com", "*.radio.co", "*.radioking.com", "*.akamaized.net", "*.bbcmedia.co.uk", "*.radiohost.de", "*.somafm.com", "*.webgateready.com", "*.imediaport.com", "*.asurahosting.com", "*.fastcast4u.com", "*.infomaniak.ch", "*.radiojar.com", "*.laut.fm", "*.181fm.com",
+  "*.ihrhls.com", "*.streamtheworld.com", "*.181fm.com", "*.powerhitz.com", "*.somafm.com", "*.streamguys1.com", "*.kcrw.com", "*.ntslive.net", "*.radiomast.io", "*.radioparadise.com", "*.amperwave.net", "*.classichits109.com", "*.fastcast4u.com", "*.zeno.fm", "*.surfernetwork.com", "*.radio.co", "*.radioking.com", "*.akamaized.net", "*.bbcmedia.co.uk", "*.laut.fm", "*.radiojar.com", "*.infomaniak.ch",
 ];
 const ART_HOSTS = ["*.ytimg.com", "yt3.ggpht.com", "lh3.googleusercontent.com", "yt3.googleusercontent.com"];
 
@@ -173,10 +173,85 @@ async function stations(source, parent, offset) {
   return stationPage(list, source, parent, offset, Array.isArray(list) ? list.length : 0);
 }
 
+
+// Hand-picked, music-first stations in the spirit of Apple Music radio. Every stream checked over HTTPS (2026-12-20).
+const STW = c => `https://playerservices.streamtheworld.com/api/livestream-redirect/${c}.aac`;
+const C181 = c => `https://listen.181fm.com/181-${c}_128k.mp3`;
+const SOMA = c => `https://ice2.somafm.com/${c}-128-mp3`;
+const IHR = c => `https://stream.revma.ihrhls.com/${c}`;
+const CURATED = [
+  ["Hits", [
+    ["z100", "Z100 New York", "Top 40 · iHeart", IHR("zc1469"), "audio/aac"],
+    ["kiis", "102.7 KIIS FM Los Angeles", "Top 40 · iHeart", IHR("zc185"), "audio/aac"],
+    ["977hits", ".977 Today's Hits", "Non-stop Top 40", STW("977_HITSAAC"), "audio/aac"],
+    ["power181", "Power 181", "Top 40, all hits", C181("power"), "audio/mpeg"],
+    ["1power", "1Power Hits", "Hit music, non-stop", "https://live.powerhitz.com/1power", "audio/mpeg"],
+  ]],
+  ["Throwback hits", [
+    ["977-80s", ".977 The 80s", "80s hits", STW("977_80AAC"), "audio/aac"],
+    ["977-90s", ".977 The 90s", "90s hits", STW("977_90AAC"), "audio/aac"],
+    ["awesome80s", "Awesome 80s", "80s pop & new wave", C181("awesome80s"), "audio/mpeg"],
+    ["star90s", "Star 90s", "90s pop hits", C181("star90s"), "audio/mpeg"],
+    ["ch109", "Classic Hits 109", "70s to 90s hits", "https://broadcast.classichits109.com/70s-90s", "audio/mpeg"],
+    ["u80s", "SomaFM Underground 80s", "80s synth & new wave", SOMA("u80s"), "audio/mpeg"],
+  ]],
+  ["Hip-Hop & R&B", [
+    ["hot97", "Hot 97 New York", "Hip-hop & R&B", STW("WQHTFMAAC"), "audio/aac"],
+    ["power105", "Power 105.1 New York", "Hip-hop & R&B · iHeart", IHR("zc1481"), "audio/aac"],
+    ["power106", "Power 106 Los Angeles", "Hip-hop & R&B", STW("KPWRAAC"), "audio/aac"],
+    ["hot108", "Hot 108 Jamz", "Hip-hop, R&B, non-stop", "https://live.powerhitz.com/hot108", "audio/mpeg"],
+    ["beat181", "The Beat", "Hip-hop & R&B hits", C181("beat"), "audio/mpeg"],
+    ["oldschool", "Old School Hip-Hop", "Classic hip-hop & R&B", C181("oldschool"), "audio/mpeg"],
+  ]],
+  ["Pop", [
+    ["energy98", "Energy 98", "Dance-pop hits", C181("energy98"), "audio/mpeg"],
+    ["office", "The Office", "Easy pop hits", C181("office"), "audio/mpeg"],
+    ["poptron", "SomaFM PopTron", "Electropop & indie dance", SOMA("poptron"), "audio/mpeg"],
+  ]],
+  ["Country", [
+    ["977country", ".977 Country", "Today's country", STW("977_COUNTRYAAC"), "audio/aac"],
+    ["kickin", "Kickin' Country", "New country hits", C181("kickincountry"), "audio/mpeg"],
+    ["highway", "Highway 181", "Classic country", C181("highway"), "audio/mpeg"],
+  ]],
+  ["Dance & Electronic", [
+    ["beatblender", "SomaFM Beat Blender", "Deep house & downtempo", SOMA("beatblender"), "audio/mpeg"],
+    ["thetrip", "SomaFM The Trip", "Progressive house & trance", SOMA("thetrip"), "audio/mpeg"],
+    ["party181", "Party 181", "Club & party hits", C181("party"), "audio/mpeg"],
+    ["techno181", "Techno Club", "Techno & house", C181("technoclub"), "audio/mpeg"],
+    ["dubstep", "SomaFM Dub Step Beyond", "Dubstep & bass", SOMA("dubstep"), "audio/mpeg"],
+  ]],
+  ["Chill & Lo-fi", [
+    ["groovesalad", "SomaFM Groove Salad", "Ambient & downtempo", SOMA("groovesalad"), "audio/mpeg"],
+    ["lofi247", "Lofi 24/7", "Lo-fi beats", "https://usa9.fastcast4u.com/proxy/jamz?mp=/1", "audio/mpeg"],
+    ["fluid", "SomaFM Fluid", "Instrumental hip-hop", SOMA("fluid"), "audio/mpeg"],
+    ["lush", "SomaFM Lush", "Mellow vocals", SOMA("lush"), "audio/mpeg"],
+    ["rpmellow", "Radio Paradise Mellow", "Mellow mix, no ads", "https://stream.radioparadise.com/mellow-128", "audio/aac"],
+    ["chilled", "Chilled", "Chill-out mix", C181("chilled"), "audio/mpeg"],
+  ]],
+  ["Indie & Alternative", [
+    ["kexp", "KEXP Seattle", "Indie & alternative", "https://kexp.streamguys1.com/kexp160.aac", "audio/aac"],
+    ["kcrw", "KCRW Eclectic 24", "Eclectic music, 24/7", "https://streams.kcrw.com/e24_mp3", "audio/mpeg"],
+    ["nts1", "NTS Radio 1", "Underground & eclectic", "https://stream-relay-geo.ntslive.net/stream", "audio/mpeg"],
+    ["indiepop", "SomaFM Indie Pop Rocks", "Indie pop", SOMA("indiepop"), "audio/mpeg"],
+    ["alt987", "ALT 98.7 Los Angeles", "Alternative · iHeart", IHR("zc201"), "audio/aac"],
+    ["kroq", "106.7 KROQ", "Alternative rock", "https://live.amperwave.net/direct/audacy-kroqfmaac-imc", "audio/aac"],
+    ["977alt", ".977 Alternative", "Alternative hits", STW("977_ALTERNAAC"), "audio/aac"],
+  ]],
+  ["Rock", [
+    ["rprock", "Radio Paradise Rock", "Rock mix, no ads", "https://stream.radioparadise.com/rock-128", "audio/aac"],
+    ["rock181", "Rock 181", "Rock hits", C181("rock"), "audio/mpeg"],
+    ["977classrock", ".977 Classic Rock", "Classic rock", STW("977_CLASSROCKAAC"), "audio/aac"],
+    ["rpmain", "Radio Paradise Main Mix", "Rock, indie & more", "https://stream.radioparadise.com/aac-128", "audio/aac"],
+  ]],
+];
+const CURATED_BY_ID = new Map(CURATED.flatMap(([row, list]) => list.map(s => [s[0], { row, s }])));
+function curatedItem(source, [key, name, sub]) {
+  return { id: `cu:${key}`, reference: { sourceInstanceId: source, itemId: `cu:${key}` }, title: name, kind: "track",
+    subtitle: `Live · ${sub}`, artwork: null, durationMs: null, playable: true, resumePositionMs: 0 };
+}
+
 // ---------- Browse tree ----------
-const GENRES = [["afrobeats", "Afrobeats"], ["gospel", "Gospel"], ["hip hop", "Hip-Hop"], ["r&b", "R&B"], ["pop", "Pop"],
-  ["highlife", "Highlife"], ["amapiano", "Amapiano"], ["jazz", "Jazz"], ["chill", "Chill"], ["news", "News & Talk"], ["sports", "Sports"]];
-const COUNTRIES = [["NG", "Nigeria"], ["GH", "Ghana"], ["ZA", "South Africa"], ["KE", "Kenya"], ["GB", "United Kingdom"], ["US", "United States"]];
+const GENRES = [["top 40", "Top 40"], ["hip hop", "Hip-Hop"], ["rnb", "R&B"], ["pop", "Pop"], ["country", "Country"], ["dance", "Dance"], ["house", "House"], ["chillout", "Chill"], ["lofi", "Lo-fi"], ["indie", "Indie"], ["alternative", "Alternative"], ["rock", "Rock"], ["80s", "80s"], ["90s", "90s"], ["jazz", "Jazz"]];
 const SEEDS = [["Burna Boy Last Last", "Afrobeats"], ["Asake Lonely At The Top", "Street-pop"], ["Rema Calm Down", "Afropop"],
   ["Moses Bliss Too Faithful", "Gospel"], ["Tems Free Mind", "Alté & R&B"], ["Davido Unavailable", "Afrobeats"]];
 const folder = (source, id, title, subtitle = null) => ({ id, reference: { sourceInstanceId: source, itemId: id }, title, kind: "collection",
@@ -193,16 +268,11 @@ async function home(source) {
   const items = []; const sections = [];
   const add = (title, list) => { if (list.length) { items.push(...list); sections.push({ title, itemIds: list.map(i => i.id) }); } };
   // Song radio seeds resolve to a real top song, so each station has a true starting track.
-  const [ngPage, ...found] = await Promise.all([
-    stations(source, "country:NG", 0).catch(() => null),
-    ...SEEDS.map(([query]) => searchSongs(source, query).then(r => r[0] ?? null).catch(() => null)),
-  ]);
-  const ng = ngPage ? ngPage.items.slice(0, 20) : [];
-  const seeds = found.map((s, i) => s && { ...s, subtitle: `Station · ${SEEDS[i][1]}` }).filter(Boolean);
-  add("Song radio", seeds);
-  add("Live in Nigeria", ng);
-  add("Genres", GENRES.map(([t, n]) => folder(source, `tag:${t}`, n, "Live stations")));
-  add("Countries", [folder(source, "top", "Top worldwide", "Most loved stations"), ...COUNTRIES.map(([c, n]) => folder(source, `country:${c}`, n, "Live stations"))]);
+  const found = await Promise.all(SEEDS.map(([query]) => searchSongs(source, query).then(r => r[0] ?? null).catch(() => null)));
+  add("Song radio", found.map((s, i) => s && { ...s, subtitle: `Station · ${SEEDS[i][1]}` }).filter(Boolean));
+  const seen = new Set();
+  for (const [row, list] of CURATED) add(row, list.filter(s => !seen.has(s[3]) && seen.add(s[3])).map(s => curatedItem(source, s)));
+  add("More stations", [folder(source, "top", "Top worldwide", "Most loved stations"), ...GENRES.map(([t, n]) => folder(source, `tag:${t}`, n, "Live stations"))]);
   return { items, sections, nextCursor: null };
 }
 
@@ -224,6 +294,10 @@ export async function browse({ sourceInstanceId: source, parent = null, query = 
 
 export async function resolve({ itemId, options = {} }) {
   if (options.mode && options.mode !== "audio") fail("unsupported", "Radio is audio only");
+  if (itemId.startsWith("cu:")) {
+    const c = CURATED_BY_ID.get(itemId.slice(3)); if (!c) fail("invalid_path", "Station ID");
+    return { url: c.s[3], mimeType: c.s[4], durationMs: null, canDownload: false };
+  }
   if (itemId.startsWith("st:")) {
     const id = itemId.slice(3); if (!isUuid(id)) fail("invalid_path", "Station ID");
     const list = await rb(`stations/byuuid/${id}`);
@@ -242,6 +316,11 @@ export async function resolve({ itemId, options = {} }) {
 // Up next: a song keeps its radio going; a station suggests similar live stations.
 export async function related({ sourceInstanceId, itemId, cursor = null }) {
   if (isVideoId(itemId)) return songRadio(sourceInstanceId, itemId, cursor);
+  if (itemId.startsWith("cu:")) {
+    const c = CURATED_BY_ID.get(itemId.slice(3));
+    const list = c ? CURATED.find(r => r[0] === c.row)[1].filter(s => s[0] !== c.s[0]).map(s => curatedItem(sourceInstanceId, s)) : [];
+    return { items: list, sections: [], nextCursor: null };
+  }
   if (itemId.startsWith("st:") && isUuid(itemId.slice(3))) {
     const s = (await rb(`stations/byuuid/${itemId.slice(3)}`))?.[0];
     const tag = (s?.tags ?? "").split(",")[0]?.trim();
