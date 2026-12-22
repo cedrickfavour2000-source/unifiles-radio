@@ -105,11 +105,113 @@ async function searchSongs(source, query) {
     reference: { sourceInstanceId: source, itemId: `radio:${t.reference.itemId}` },
     title: `${t.title} Radio`, subtitle: t.subtitle ? `Station · based on ${t.subtitle}` : "Station", durationMs: null }));
 }
+// Patched by cedrickfavour2000-source (radio 1.0.4, 2026-12-22, ported from Jinn 4.0.6): try several InnerTube clients
+// with visitorData, keep going on any non-OK status, and report every client's answer.
+const PLAYER_CLIENTS = [
+  { label: "VIS", directOk: true, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", id: 101,
+    client: { clientName: "VISIONOS", clientVersion: "1.02", deviceMake: "Apple", deviceModel: "RealityDevice17,1", osName: "visionOS", osVersion: "26.5.23O471" } },
+  { label: "VR", ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip", id: 28,
+    client: { clientName: "ANDROID_VR", clientVersion: "1.65.10", deviceMake: "Oculus", deviceModel: "Quest 3", androidSdkVersion: 32, osName: "Android", osVersion: "12L" } },
+  { label: "IOS", ua: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)", id: 5,
+    client: { clientName: "IOS", clientVersion: "21.26.4", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82" } },
+  { label: "AND", ua: "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip", id: 3,
+    client: { clientName: "ANDROID", clientVersion: "21.26.364", androidSdkVersion: 30, osName: "Android", osVersion: "11" } },
+  { label: "TV", ua: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version", id: 75,
+    client: { clientName: "TVHTML5_SIMPLY", clientVersion: "1.0" } },
+  { label: "MWEB", ua: "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)", id: 2,
+    client: { clientName: "MWEB", clientVersion: "2.20260708.05.00" } },
+];
+let cachedVisitor = null;
+async function visitorData() {
+  if (cachedVisitor !== null) return cachedVisitor || null;
+  cachedVisitor = ""; // best effort, fetched at most once, never throws
+  try {
+    const request = host.http.json({ url: "https://www.youtube.com/youtubei/v1/visitor_id", method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: "2.20260708.00.00", hl: "en", gl: "US" } } }) });
+    const data = typeof setTimeout === "function"
+      ? await Promise.race([request, new Promise(done => setTimeout(() => done(null), 3000))])
+      : await request;
+    const v = data?.responseContext?.visitorData;
+    if (typeof v === "string" && v.length < 512) cachedVisitor = v;
+  } catch (_) {}
+  return cachedVisitor;
+}
+async function fetchPlayer(itemId, entry, visitor) {
+  const headers = { "Content-Type": "application/json", "User-Agent": entry.ua };
+  const client = { ...entry.client, hl: "en", gl: "US" };
+  if (visitor) client.visitorData = visitor;
+  return host.http.json({ url: "https://www.youtube.com/youtubei/v1/player", method: "POST", headers,
+    body: JSON.stringify({ context: { client }, videoId: itemId, contentCheckOk: true, racyCheckOk: true,
+      playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS" } } }) });
+}
+function hlsFallback(data) {
+  const url = data?.streamingData?.hlsManifestUrl;
+  if (data?.playabilityStatus?.status !== "OK" || typeof url !== "string") return null;
+  const seconds = data.videoDetails?.lengthSeconds;
+  const ms = typeof seconds === "string" && /^\d+$/.test(seconds) ? Number(seconds) * 1000 : null;
+  return { url, mimeType: "application/x-mpegURL", durationMs: Number.isSafeInteger(ms) ? ms : null, canDownload: false, expiresAt: null };
+}
+function shortReason(data, error) {
+  if (error && !data) return "NET";
+  const st = data?.playabilityStatus?.status ?? "NONE";
+  const r = String(data?.playabilityStatus?.reason ?? "");
+  if (/bot/i.test(r)) return "BOT";
+  return { OK: "NOLINK", LOGIN_REQUIRED: "LOGIN", UNPLAYABLE: "UNPLAY", ERROR: "ERR", AGE_CHECK_REQUIRED: "AGE" }[st] ?? st.slice(0, 8);
+}
+async function counterparts(itemId) {
+  // YouTube Music pairs songs (ATV) with music videos (OMV); try the other one if blocked.
+  try {
+    const data = await host.http.json({ url: "https://music.youtube.com/youtubei/v1/next", method: "POST",
+      headers: { "Content-Type": "application/json", "Origin": "https://music.youtube.com" },
+      body: JSON.stringify({ videoId: itemId, context: { client: { clientName: "WEB_REMIX", clientVersion: "1.20261028.01.00", hl: "en", gl: "US" } } }) });
+    const found = new Set(); const walk = (o, inCp) => {
+      if (!o || typeof o !== "object" || found.size > 3) return;
+      if (inCp && typeof o.videoId === "string" && /^[A-Za-z0-9_-]{11}$/.test(o.videoId) && o.videoId !== itemId) found.add(o.videoId);
+      for (const [k, v] of Object.entries(o)) walk(v, inCp || k === "counterpart");
+    };
+    walk(data, false);
+    return [...found].slice(0, 2);
+  } catch (_) { return []; }
+}
+// googlevideo refuses direct URLs from ANDROID_VR/IOS/ANDROID/MWEB without a PO token
+// (and the plugin API cannot pass the client's User-Agent to the player). So: VISIONOS direct
+// URLs (no PO token per yt-dlp), then any HLS manifest, then other direct URLs as a last resort.
+async function tryAll(itemId, parse, notes) {
+  let visitor = null; try { visitor = await visitorData(); } catch (_) {}
+  let hls = null, lastResort = null;
+  for (const entry of PLAYER_CLIENTS) {
+    let data = null;
+    try { data = await fetchPlayer(itemId, entry, visitor); } catch (error) { notes.push(`${entry.label}:${shortReason(null, error)}`); continue; }
+    let direct = null;
+    try { direct = parse(data); } catch (_) {}
+    if (direct && entry.directOk) return { result: direct };
+    const h = hlsFallback(data);
+    if (h && !hls) hls = h;
+    if (direct && !lastResort) lastResort = direct;
+    notes.push(`${entry.label}:${direct ? "POT" : ""}${h ? "HLS" : ""}${!direct && !h ? shortReason(data) : ""}`);
+    if (hls) return { result: hls };
+  }
+  return { hls: lastResort };
+}
+async function resolveWithFallback(itemId, parse, { music = false } = {}) {
+  const notes = [];
+  let out = await tryAll(itemId, parse, notes);
+  if (out.result) return out.result;
+  if (out.hls) return out.hls;
+  if (music) {
+    for (const alt of await counterparts(itemId)) {
+      notes.push("ALT");
+      const o = await tryAll(alt, parse, notes);
+      if (o.result) return o.result;
+      if (o.hls) return o.hls;
+    }
+  }
+  fail("unsupported", `[radio 1.0.4] ${notes.join(" ")} (BOT=network flagged)`.slice(0, 900));
+}
 async function resolveTrack(vid) {
-  const data = await host.http.json({ url: "https://www.youtube.com/youtubei/v1/player", method: "POST",
-    headers: { "Content-Type": "application/json", "User-Agent": "com.google.android.youtube/21.02.35 (Linux; U; Android 11) gzip" },
-    body: JSON.stringify({ context: { client: { clientName: "ANDROID", clientVersion: "21.02.35", androidSdkVersion: 30, osName: "Android", osVersion: "11", hl: "en", gl: "NG" } }, videoId: vid, contentCheckOk: true, racyCheckOk: true }) });
-  return parsePlayback({ data });
+  const r = await resolveWithFallback(vid, data => parsePlayback({ data }), { music: true });
+  return { url: r.url, mimeType: r.mimeType, durationMs: r.durationMs, canDownload: r.canDownload };
 }
 export function parsePlayback({ data }) {
   const status = data?.playabilityStatus?.status;

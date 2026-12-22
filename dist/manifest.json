@@ -1,7 +1,7 @@
 {
   "id": "radio",
   "name": "Radio",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "apiVersion": 2,
   "capabilities": [
     "http"
@@ -45,6 +45,6 @@
     "lh3.googleusercontent.com",
     "yt3.googleusercontent.com"
   ],
-  "entry": "https://github.com/cedrickfavour2000-source/unifiles-radio/releases/download/v1.0.3/radio.js",
-  "sha256": "695125951f9a0f8ff3d4c65733b40085fd5092e9dc992892f00fba4accce5996"
+  "entry": "https://github.com/cedrickfavour2000-source/unifiles-radio/releases/download/v1.0.4/radio.js",
+  "sha256": "f585ef700148240371d0b3801dca7dfd37321422fa941ea5105bf06543de18e3"
 }
